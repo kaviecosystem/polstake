@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Almond Staking</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: precise, calm staking console
+   IDEA: a precision instrument; one long maturity scale is the readout
+   PICTURE: live stake panel + maturity scale per stake
+   COLOUR/TYPE: aluminium, black ink, orange pointer; Geist
+   LAYOUT: bar, stake panel beside parameters, stakes ledger, owner panel */
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--card:light-dark(#f7f7f8,#1d1f22);--ink:light-dark(#111214,#ececee);--mute:light-dark(#5d6168,#9a9ea6);--line:light-dark(#cfd1d5,#2d3035);--acc:#ff4f00;--ok:light-dark(#11804a,#3fcf86);--bad:light-dark(#b3261e,#ff7a70)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(5vw,16px);max-width:1240px;margin:0 auto}
+.num,code{font-family:"Geist Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+button{font:inherit;font-weight:500;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
+button.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+button.hot{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+input{font:16px "Geist Mono",monospace;width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:clamp(18px,2.5vw,28px)}
+h1,h2{font-weight:600;line-height:1.1;margin:0;text-wrap:balance}h2{font-size:22px}
+.mute{color:var(--mute);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding-block:16px}
+.brand{display:flex;gap:12px;align-items:center}.brand b{font-size:18px}.brand path{fill:var(--acc)}
+#pick{font:14px "Geist Mono",monospace;min-height:36px;padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);max-width:min(74vw,340px);margin-top:4px}
+.chip{font-size:13px;padding:4px 10px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
+.chip.on{border-color:var(--ok);color:var(--ok)}.chip.off{border-color:var(--bad);color:var(--bad)}
+.addr{font-size:13px;color:var(--mute)}
+</style>
+<style>
+.pop{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:16px;background:rgb(0 0 0/.55)}
+.pop[hidden]{display:none}
+.pop .card{max-width:420px;width:100%;border-top:4px solid var(--acc)}
+.pop p{margin:10px 0 16px}.pop ul{margin:0 0 16px;padding-left:20px}.pop li{margin-bottom:6px}
+.pop button{width:100%}
+.note{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:color-mix(in srgb,var(--acc) 10%,var(--card));border:1px solid var(--acc);border-radius:12px;padding:10px 14px;font-size:14px}
+.note button{min-height:36px}
+</style>
+<div class="pop" id="pop" role="dialog" aria-modal="true" aria-labelledby="popT">
+  <div class="card">
+    <h2 id="popT">Important update</h2>
+    <ul>
+      <li>After you end your stake, your tokens arrive in your own wallet. You can then choose to send them to the <b>team wallet</b>.</li>
+      <li>From the team wallet, up to <b>1,000 KAVI per day</b> can be sold once the KAVI rate is above <b>$0.033</b>. This is a team policy, not enforced by any contract.</li>
+    </ul>
+    <p class="mute" style="margin:0 0 16px">Team wallet: <code>0xf207…e09c</code>, a regular wallet held by the team. Tokens sent to it cannot be recovered.</p>
+    <button class="hot" id="popOk">I understand</button>
+  </div>
+</div>
+<header class="band bar">
+  <div class="brand">
+    <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="15" fill="none" stroke="currentColor" stroke-width="2"/><path d="M17 6 C24 12 24 22 17 28 C10 22 10 12 17 6Z"/></svg>
+    <div><b>Almond Staking</b><br><select id="pick" aria-label="Choose staking contract"></select><div class="addr num" style="margin-top:3px">Contract <span id="caddr"></span></div></div>
+  </div>
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <span id="net" class="chip">Not connected</span>
+    <button id="connect">Connect wallet</button>
+  </div>
+</header>
+
+<style>
+.hero{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px;padding-top:0}
+@media(max-width:820px){.hero{grid-template-columns:minmax(0,1fr)}}
+.big{font-size:clamp(32px,5vw,48px);font-weight:600;line-height:1.05}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.lbl{display:flex;justify-content:space-between;gap:8px;font-size:14px;color:var(--mute);margin:18px 0 6px}
+.est{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0}
+.est div{border-top:2px solid var(--line);padding-top:8px}.est div:first-child{border-color:var(--acc)}
+.params{display:grid;grid-template-columns:1fr 1fr;gap:0}
+.params div{padding:12px 0;border-bottom:1px solid var(--line)}
+.params div:nth-child(odd){padding-right:12px}
+.params .v{font-size:20px;font-weight:500}
+.pool{margin-top:16px;font-size:14px}
+#msg{margin-top:12px;font-size:14px;min-height:22px}
+.err{color:var(--bad)}.good{color:var(--ok)}
+</style>
+<div class="band" style="padding-block:0 12px"><div class="note"><span><b>Important update:</b> about sending your tokens to the team wallet.</span><button class="ghost" id="popShow">Read</button></div></div>
+<section class="band hero">
+  <div class="card">
+    <span class="tag" style="color:var(--acc)">New staking closed</span>
+    <h1 style="font-size:clamp(28px,4vw,40px);margin-top:12px">End your <span id="sym1">token</span> stakes</h1>
+    <p class="mute" id="lead">Connect a wallet on Polygon to see your stakes. New stakes are not accepted; you can only end existing ones.</p>
+    <div class="est">
+      <div><div class="mute">Active stake · <span class="s1">T1</span></div><div class="big num" id="tot">—</div></div>
+      <div><div class="mute">Active stakes</div><div class="big num" id="cnt">—</div></div>
+      <div><div class="mute">Earned so far · <span class="s1">T1</span></div><div class="big num" id="e1">—</div></div>
+      <div><div class="mute">Earned so far · <span class="s2">T2</span></div><div class="big num" id="e2">—</div></div>
+    </div>
+    <div id="msg" role="status"></div>
+  </div>
+  <div class="card">
+    <h2>Contract parameters</h2>
+    <div class="params" id="params"></div>
+    <div class="pool" id="pool"></div>
+  </div>
+</section>
+
+<style>
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{font-weight:500;font-size:13px;color:var(--mute);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+td.n,th.n{text-align:right;white-space:nowrap}
+.scale{height:6px;background:var(--line);border-radius:3px;position:relative;margin-top:6px;min-width:120px}
+.scale i{position:absolute;inset:0 auto 0 0;background:var(--acc);border-radius:3px}
+.tag{font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid currentColor;white-space:nowrap}
+tr.conf td{background:color-mix(in srgb,var(--acc) 8%,transparent);border-left:3px solid var(--acc)}
+tr.conf b{display:block;margin-bottom:4px}tr.conf p{margin:0 0 12px}
+.stack tr.conf td{padding:12px!important}.stack tr.conf td::before{content:none!important}
+.empty{padding:28px 0;text-align:center;color:var(--mute)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<section class="band">
+  <div class="card">
+    <div class="row" style="justify-content:space-between"><h2>Your stakes</h2><button class="ghost" id="refresh" disabled>Refresh</button></div>
+    <table class="stack"><thead><tr><th>#</th><th class="n">Staked</th><th>Maturity</th><th class="n">Earned <span class="s1"></span></th><th class="n">Earned <span class="s2"></span></th><th></th></tr></thead><tbody id="rows"></tbody></table>
+    <div id="none" class="empty">This wallet has no stakes.</div>
+    <div id="smsg" role="status" style="margin-top:12px;font-size:14px"></div>
+  </div>
+</section>
+
+<style>
+.own{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.own label{font-size:13px;color:var(--mute);display:block;margin-bottom:4px}
+details summary{cursor:pointer;font-weight:600;font-size:20px;min-height:44px;display:flex;align-items:center}
+</style>
+<style>
+.send .amts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.send .amts div{border-top:2px solid var(--acc);padding-top:6px}
+.send .to{font-size:14px;word-break:break-all;padding:10px 12px;border:1px dashed var(--line);border-radius:10px;margin:10px 0}
+.send .warn{font-size:14px;border-left:3px solid var(--acc);padding:4px 0 4px 10px;margin:10px 0}
+.send label.ck{display:flex;gap:10px;align-items:flex-start;font-size:14px;margin:12px 0;cursor:pointer}
+.send label.ck input{width:20px;min-height:20px;margin-top:2px;flex:none}
+.sentlist{font-size:13px;margin-top:12px}
+@media(max-width:600px){.send .amts{gap:8px;margin:10px 0}.send .to,.send .warn,.send label.ck{font-size:13px}}
+</style>
+<section class="band">
+  <div class="card send">
+    <h2>Send tokens to team wallet</h2>
+    <p class="mute" style="margin:6px 0 0">Send <span class="s1"></span> and <span class="s2"></span> from your wallet to the team wallet. You choose the amount. Use Max to send your whole balance of a token.</p>
+    <div class="to num">To: 0xf20739B04f07B4f6411CBeaB964008c6d861e09c</div>
+    <div class="warn">This is a regular team-held wallet, not a smart contract. Once sent, the tokens are under the team's control and cannot be reversed. The 1,000 KAVI/day selling limit is a team policy.</div>
+    <div id="sendBody" class="mute">Connect your wallet to send tokens.</div>
+    <div id="sendMsg" role="status" style="margin-top:10px;font-size:14px"></div>
+  </div>
+</section>
+<section class="band" id="ownerBand" hidden>
+  <div class="card">
+    <details open><summary>Owner panel</summary>
+      <p class="mute">Interest is paid from the owner wallet via <code>transferFrom</code>. Keep enough balance and allowance for both tokens, otherwise stakers get zero interest.</p>
+      <div class="own">
+        <div><label for="ra1">Reward allowance · <span class="s1"></span></label><div class="row" style="flex-wrap:nowrap"><input id="ra1" placeholder="amount"><button data-ap="1">Approve</button></div></div>
+        <div><label for="ra2">Reward allowance · <span class="s2"></span></label><div class="row" style="flex-wrap:nowrap"><input id="ra2" placeholder="amount"><button data-ap="2">Approve</button></div></div>
+      </div>
+      <h2 style="margin-top:24px;font-size:18px">Update parameters (set)</h2>
+      <div class="own" id="setf" style="margin-top:10px"></div>
+      <div class="row" style="margin-top:14px"><button class="hot" id="doSet">Save parameters</button></div>
+      <h2 style="margin-top:24px;font-size:18px">Transfer ownership</h2>
+      <div class="row" style="margin-top:10px;flex-wrap:nowrap"><input id="newOwner" placeholder="0x…"><button id="doOwner">Change owner</button></div>
+      <div id="omsg" style="margin-top:12px;font-size:14px" role="status"></div>
+    </details>
+  </div>
+</section>
+
+
+<style>
+@media(max-width:600px){
+  body{font-size:15px}
+  .band{padding:10px 12px}
+  .bar{padding-block:10px;gap:8px}
+  .bar>div:last-child{width:100%;justify-content:space-between}
+  .brand svg{width:26px;height:26px}.brand b{font-size:16px}
+  button{min-height:40px;padding:0 14px;border-radius:8px}
+  .card{padding:14px;border-radius:12px}
+  .hero{gap:10px}
+  h1{font-size:22px!important;margin-top:8px!important}h2{font-size:17px}
+  #lead{font-size:13px;margin:6px 0 0}
+  .est{gap:8px;margin:12px 0 0}
+  .est div{padding-top:4px}
+  .big{font-size:20px}
+  .mute{font-size:12px}
+  .params div{padding:7px 0}.params .v{font-size:15px}
+  .pool{margin-top:10px;font-size:13px}
+  .stack tr{padding-block:8px;gap:2px}
+  .stack td{padding:2px 0;padding-inline-start:7em}
+  .stack td::before{width:6.5em;margin-inline-start:-7em;font-size:12px}
+  .stack td:last-child{padding-inline-start:0;margin-top:6px}
+  .stack td:last-child button{width:100%}
+  .scale{min-width:0}
+  tr.conf p{font-size:13px;margin-bottom:8px}
+  tr.conf .row button{flex:1}
+  .own{gap:8px}
+  details summary{font-size:17px}
+}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script>
+<script>
+{
+const TEAM='0xf20739B04f07B4f6411CBeaB964008c6d861e09c', CHAIN=137n;
+const CONTRACTS=[
+  {ca:'0x2539Bb30D27f5FAAcddef914Dc5cB8a17eB0bC5e',name:'Almond 1',acc:'#ff4f00'},
+  {ca:'0x89a2329C15ec6367d2173b3655faA52D02Fc9677',name:'Almond 2',acc:'#1d2bd8'},
+  {ca:'0x2189d58B12591B4FA71fD458fB5488be4012A84D',name:'Almond 3',acc:'#0d7d6b'},
+  {ca:'0x90da70a38aC10c5b387F8094b55066F17Fa43f9D',name:'Almond 4',acc:'#8a2c86'},
+  {ca:'0xA0b08cf4573681036033670CddB9670e00A831dF',name:'Almond 5',acc:'#c6861b'},
+  {ca:'0xb98a08cE48529b78695d474c7C02B6059a217E70',name:'Almond 6',acc:'#c62348'},
+  {ca:'0xfA4f71C8D68385B417fc2147F00fDf68AA3B0D49',name:'Almond 7',acc:'#2d6ae0'},
+];
+let cidx=0, CA=CONTRACTS[0].ca;
+const SABI=['function asset() view returns(address)','function asset2() view returns(address)','function interest_rate() view returns(uint16)','function interest_rate2() view returns(uint16)','function maturity() view returns(uint256)','function penalization() view returns(uint8)','function lower_amount() view returns(uint256)','function ratio1() view returns(uint256)','function ratio2() view returns(uint256)','function getOwner() view returns(address)','function ledger_length(address) view returns(uint256)','function ledger(address,uint256) view returns(uint256 from,uint256 amount,uint256 gain,uint256 gain2,uint256 penalization,uint256 to,bool ended)','function end(uint256)','function set(address,address,uint256,uint256,uint16,uint16,uint8,uint256,uint256)','function changeOwner(address)'];
+const TABI=['function symbol() view returns(string)','function decimals() view returns(uint8)','function balanceOf(address) view returns(uint256)','function allowance(address,address) view returns(uint256)','function approve(address,uint256) returns(bool)','function transfer(address,uint256) returns(bool)'];
+const $=id=>document.getElementById(id), YEAR=31536000n;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let prov,signer,me,C,T1,T2,P={},stakes=[];
+
+const fmt=(v,d)=>{const s=ethers.formatUnits(v,d);let[a,b='']=s.split('.');b=b.slice(0,6).replace(/0+$/,'');return a.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(b?'.'+b:'')};
+const dur=s=>{s=Number(s);if(s<=0)return'0s';const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return d?`${d}d ${h}h`:h?`${h}h ${m}m`:`${m}m ${s%60}s`};
+const say=(el,t,c='')=>{el.className=c;el.textContent=t};
+const errText=e=>e?.shortMessage||e?.info?.error?.message||e?.reason||e?.message||String(e);
+const now=()=>BigInt(Math.floor(Date.now()/1000));
+const g1=(a,sec)=>sec*a*BigInt(P.r1)/100n/YEAR;
+const g2=(a,sec)=>(sec*a*P.q2*10n**BigInt(P.d2)*BigInt(P.r2))/(P.q1*10n**BigInt(P.d1)*100n*YEAR);
+
+async function connect(){
+  if(!window.ethereum){say($('msg'),'No wallet found. Open this page in a browser with MetaMask (or the MetaMask app browser).','err');return}
+  try{
+    await window.ethereum.request({method:'eth_requestAccounts'});
+    prov=new ethers.BrowserProvider(window.ethereum);
+    if((await prov.getNetwork()).chainId!==CHAIN){
+      try{await window.ethereum.request({method:'wallet_switchEthereumChain',params:[{chainId:'0x89'}]})}
+      catch(e){if(e.code===4902)await window.ethereum.request({method:'wallet_addEthereumChain',params:[{chainId:'0x89',chainName:'Polygon',nativeCurrency:{name:'POL',symbol:'POL',decimals:18},rpcUrls:['https://polygon-rpc.com'],blockExplorerUrls:['https://polygonscan.com']}]});else throw e}
+      prov=new ethers.BrowserProvider(window.ethereum);
+    }
+    signer=await prov.getSigner();me=await signer.getAddress();
+    $('connect').textContent=me.slice(0,6)+'…'+me.slice(-4);
+    const n=$('net');n.textContent='Polygon';n.className='chip on';
+    // only keep contracts where this wallet has stakes
+    say($('msg'),'Checking your contracts…');
+    const LL=['function ledger_length(address) view returns(uint256)'];
+    const lens=await Promise.all(CONTRACTS.map(c=>new ethers.Contract(c.ca,LL,signer).ledger_length(me).catch(()=>0n)));
+    const mine=CONTRACTS.map((c,i)=>i).filter(i=>lens[i]>0n);
+    if(!mine.length){reset();pickEl.innerHTML='';pickEl.disabled=true;
+      $('lead').textContent='This wallet has no stakes in any of the listed contracts.';
+      say($('msg'),'No stakes found for '+me.slice(0,6)+'…'+me.slice(-4)+'.','err');return;}
+    pickEl.disabled=false;
+    pickEl.innerHTML=mine.map(i=>`<option value="${i}">${esc(CONTRACTS[i].name)} · ${esc(CONTRACTS[i].ca.slice(0,6)+'…'+CONTRACTS[i].ca.slice(-4))} · ${lens[i]} stake${lens[i]>1n?'s':''}</option>`).join('');
+    applyContract(mine.includes(cidx)?cidx:mine[0]);
+    $('msg').textContent='';
+    C=new ethers.Contract(CA,SABI,signer);
+    await load();
+  }catch(e){say($('msg'),errText(e),'err')}
+}
+
+async function load(){
+  const [a1,a2,r1,r2,mat,pen,low,q1,q2,own]=await Promise.all([C.asset(),C.asset2(),C.interest_rate(),C.interest_rate2(),C.maturity(),C.penalization(),C.lower_amount(),C.ratio1(),C.ratio2(),C.getOwner()]);
+  T1=new ethers.Contract(a1,TABI,signer);T2=new ethers.Contract(a2,TABI,signer);
+  const [s1,d1,s2,d2]=await Promise.all([T1.symbol(),T1.decimals(),T2.symbol(),T2.decimals()]);
+  P={a1,a2,r1:Number(r1),r2:Number(r2),mat,pen:Number(pen),low,q1,q2,own,s1,s2,d1:Number(d1),d2:Number(d2)};
+  document.querySelectorAll('.s1').forEach(e=>e.textContent=s1);document.querySelectorAll('.s2').forEach(e=>e.textContent=s2);
+  $('sym1').textContent=s1;
+  $('lead').textContent=`New stakes are not accepted. Stakes held for ${dur(mat)} end with ${P.r1}% APR in ${s1} plus ${P.r2}% APR in ${s2}; ending earlier costs ${P.pen}% of the stake and pays no interest.`;
+  const link=a=>`<a class="num" href="https://polygonscan.com/address/${esc(a)}" target="_blank" rel="noopener">${esc(a.slice(0,6)+'…'+a.slice(-4))}</a>`;
+  $('params').innerHTML=[[`APR · ${esc(s1)}`,P.r1+'%'],[`APR · ${esc(s2)}`,P.r2+'%'],['Maturity',dur(mat)],['Early-exit penalty',P.pen+'%'],['Ratio T1 : T2',`${q1} : ${q2}`],[`Stake token`,link(a1)],[`Reward token 2`,link(a2)]]
+    .map(([k,v])=>`<div><div class="mute">${k}</div><div class="v num">${v}</div></div>`).join('');
+  $('refresh').disabled=false;
+  $('ownerBand').hidden=own.toLowerCase()!==me.toLowerCase();
+  if(!$('ownerBand').hidden)fillSet();
+  await Promise.all([refreshUser(),refreshPool()]);
+}
+
+async function refreshUser(){
+  const len=await C.ledger_length(me);
+  stakes=await Promise.all([...Array(Number(len)).keys()].map(i=>C.ledger(me,i).then(r=>({i,from:r.from,amount:r.amount,gain:r.gain,gain2:r.gain2,pen:r.penalization,to:r.to,ended:r.ended}))));
+  render();
+  await renderSend();
+}
+
+// ---- send tokens to team wallet ----
+// The user chooses the amount; nothing is sent without the user typing an amount,
+// ticking the acknowledgement and confirming each transfer in their wallet.
+let sending=false, sb1=0n, sb2=0n;
+async function renderSend(){
+  const same=P.a1.toLowerCase()===P.a2.toLowerCase();
+  [sb1,sb2]=await Promise.all([T1.balanceOf(me),T2.balanceOf(me)]);
+  const field=(k,sym,bal,d)=>`<div><label for="sa${k}">${esc(sym)} <span class="mute">· balance ${esc(fmt(bal,d))}</span></label><div class="row" style="flex-wrap:nowrap"><input id="sa${k}" inputmode="decimal" placeholder="0.0" autocomplete="off"><button class="ghost" data-smax="${k}">Max</button></div></div>`;
+  const hist=`<div class="sentlist"><a href="https://polygonscan.com/address/${esc(me)}#tokentxns" target="_blank" rel="noopener">See your token transfers on PolygonScan</a></div>`;
+  $('sendBody').innerHTML=`
+    <div class="amts" style="grid-template-columns:1fr;gap:10px">${field(1,P.s1,sb1,P.d1)}${same?'':field(2,P.s2,sb2,P.d2)}</div>
+    <label class="ck"><input type="checkbox" id="sendOk"> I understand the team wallet is a regular wallet controlled by the team, and that once sent these tokens cannot be recovered.</label>
+    <button class="hot" id="sendBtn" disabled>Send to team wallet</button>
+    <p id="sendHint" class="mute" style="margin:8px 0 0"></p>`+hist;
+  const ok=$('sendOk'),btn=$('sendBtn');
+  const parse=(id,d,bal)=>{try{const v=$(id).value.trim();if(!v)return 0n;const a=ethers.parseUnits(v,d);return a<0n?null:a>bal?-1n:a}catch{return null}};
+  function val(){
+    const a1=parse('sa1',P.d1,sb1), a2=same?0n:parse('sa2',P.d2,sb2);
+    let msg='',good=false;
+    if(a1===null||a2===null)msg='Enter a valid amount.';
+    else if(a1===-1n||a2===-1n)msg='Amount is more than your balance.';
+    else if(a1===0n&&a2===0n)msg='Enter an amount to send.';
+    else{good=true;const n=(a1>0n?1:0)+(a2>0n?1:0);msg=`Your wallet will ask you to confirm ${n} transfer${n>1?'s, one per token':''}.`;}
+    $('sendHint').textContent=msg;
+    btn.disabled=!good||!ok.checked||sending;
+    return good?[a1,a2]:null;
+  }
+  $('sa1').oninput=val; if(!same)$('sa2').oninput=val; ok.onchange=val;
+  $('sendBody').querySelectorAll('[data-smax]').forEach(b=>b.onclick=()=>{const k=b.dataset.smax;$('sa'+k).value=ethers.formatUnits(k==='1'?sb1:sb2,k==='1'?P.d1:P.d2);val()});
+  btn.onclick=()=>{const v=val();if(v)doSend(v[0],v[1],same)};
+}
+async function send(T,amt,d,sym,m){say(m,`Sending ${fmt(amt,d)} ${sym}: confirm in wallet…`);const x=await T.transfer(TEAM,amt);say(m,'Waiting for confirmation…');await x.wait();return x.hash}
+async function doSend(a1,a2,same){
+  if(sending)return;sending=true;$('sendBtn').disabled=true;const m=$('sendMsg');let done=[];
+  try{
+    if(a1>0n){const h=await send(T1,a1,P.d1,P.s1,m);done.push(`${P.s1} tx ${h.slice(0,10)}…`)}
+    if(!same&&a2>0n){const h=await send(T2,a2,P.d2,P.s2,m);done.push(`${P.s2} tx ${h.slice(0,10)}…`)}
+    say(m,'Sent to team wallet. '+done.join(' · '),'good');
+  }catch(e){say(m,(done.length?done.join(' · ')+' sent. Next transfer failed: ':'Transfer failed: ')+errText(e),'err')}
+  sending=false;await refreshUser();
+}
+async function refreshPool(){
+  const [b1,al1,b2,al2]=await Promise.all([T1.balanceOf(P.own),T1.allowance(P.own,CA),T2.balanceOf(P.own),T2.allowance(P.own,CA)]);
+  P.pool1=b1<al1?b1:al1;P.pool2=b2<al2?b2:al2;
+  $('pool').innerHTML=`<div class="mute">Reward pool (owner balance and allowance, whichever is lower)</div><div class="num">${esc(fmt(P.pool1,P.d1))} ${esc(P.s1)} · ${esc(fmt(P.pool2,P.d2))} ${esc(P.s2)}</div>`;
+}
+
+async function tx(el,label,fn){
+  try{say(el,label+': confirm in wallet…');const t=await fn();say(el,label+': waiting for confirmation…');const rc=await t.wait();say(el,label+' done.','good');return rc||true}
+  catch(e){say(el,label+' failed: '+errText(e),'err');return false}
+}
+$('refresh').onclick=()=>Promise.all([refreshUser(),refreshPool()]);
+
+function render(){
+  $('none').hidden=stakes.length>0;
+  const t=now(),act=stakes.filter(s=>!s.ended);
+  let tot=0n,x1=0n,x2=0n;for(const s of act){tot+=s.amount;x1+=g1(s.amount,t-s.from);x2+=g2(s.amount,t-s.from)}
+  $('tot').textContent=fmt(tot,P.d1);$('cnt').textContent=act.length;$('e1').textContent=fmt(x1,P.d1);$('e2').textContent=fmt(x2,P.d2);
+  $('rows').innerHTML=stakes.slice().reverse().map(s=>{
+    const el=(s.ended?s.to:t)-s.from, pct=P.mat>0n?Math.min(100,Number(el*100n/P.mat)):100, left=P.mat-el;
+    const mat=s.ended?`<span class="tag" style="color:var(--mute)">Ended</span>${s.pen>0n?` <span class="mute">penalty ${esc(fmt(s.pen,P.d1))}</span>`:''}`
+      :left>0n?`<span class="num">${esc(dur(left))} left</span><div class="scale"><i style="width:${pct}%"></i></div>`:`<span class="tag" style="color:var(--ok)">Matured</span>`;
+    const e1=s.ended?s.gain:g1(s.amount,el), e2=s.ended?s.gain2:g2(s.amount,el);
+    return `<tr><td class="num">${s.i}</td><td class="n num">${esc(fmt(s.amount,P.d1))}</td><td>${mat}</td><td class="n num" data-g1="${s.i}">${esc(fmt(e1,P.d1))}</td><td class="n num" data-g2="${s.i}">${esc(fmt(e2,P.d2))}</td><td>${s.ended||pending===s.i?'':`<button class="${left>0n?'ghost':'hot'}" data-end="${s.i}">End</button>`}</td></tr>`+(pending===s.i&&!s.ended?confRow(s):'');
+  }).join('');
+}
+setInterval(()=>{if(stakes.some(s=>!s.ended)&&!busy)render()},1000);
+
+let pending=null,busy=false;
+function confRow(s){
+  const el=now()-s.from;let h,w;
+  if(el<P.mat){const p=s.amount*BigInt(P.pen)/100n;h=`End stake #${s.i} early?`;
+    w=`This stake matures in ${dur(P.mat-el)}. Ending now forfeits ${fmt(p,P.d1)} ${P.s1} (${P.pen}%) and pays no interest. You get back ${fmt(s.amount-p,P.d1)} ${P.s1}.`;
+  }else{const i1=g1(s.amount,el),i2=g2(s.amount,el);h=`End stake #${s.i}?`;
+    // block ending while the reward pool can't cover the interest, so no interest is lost
+    const short=(i1>0n&&i1>P.pool1)||(i2>0n&&i2>P.pool2);
+    if(short){
+      w=`The reward pool can't cover this stake's interest right now. Needed: ${fmt(i1,P.d1)} ${P.s1} + ${fmt(i2,P.d2)} ${P.s2}. In pool: ${fmt(P.pool1,P.d1)} ${P.s1} + ${fmt(P.pool2,P.d2)} ${P.s2}. Ending is blocked so you don't lose interest. Ask the owner to top up the pool, then press Refresh and try again.`;
+      return `<tr class="conf"><td colspan="6"><b>${esc(h)}</b><p class="err">${esc(w)}</p><div class="row"><button class="ghost" data-cancel>Close</button><button class="hot" disabled>Ending blocked \u2014 pool short</button></div></td></tr>`;
+    }
+    w=`You get back ${fmt(s.amount,P.d1)} ${P.s1} plus about ${fmt(i1,P.d1)} ${P.s1} and ${fmt(i2,P.d2)} ${P.s2} interest.`;
+  }
+  return `<tr class="conf"><td colspan="6"><b>${esc(h)}</b><p>${esc(w)}</p><div class="row"><button class="ghost" data-cancel>Cancel</button><button class="hot" data-confirm="${s.i}"${busy?' disabled':''}>${busy?'Waiting…':'Confirm'}</button></div></td></tr>`;
+}
+$('rows').addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b||busy)return;
+  if(b.dataset.end!==undefined){pending=+b.dataset.end;render();return}
+  if(b.dataset.cancel!==undefined){pending=null;render();return}
+  if(b.dataset.confirm!==undefined){
+    const i=+b.dataset.confirm;busy=true;render();
+    const ok=await tx($('smsg'),`End stake #${i}`,()=>C.end(i));
+    busy=false;pending=null;
+    if(ok)await Promise.all([refreshUser(),refreshPool()]);else render();
+  }
+});
+
+const SF=[['f_a1','Stake token address',()=>P.a1],['f_a2','Reward token 2 address',()=>P.a2],['f_low','Minimum stake (T1 units)',()=>ethers.formatUnits(P.low,P.d1)],['f_mat','Maturity (days)',()=>String(Number(P.mat)/86400)],['f_r1','APR token 1 (%)',()=>P.r1],['f_r2','APR token 2 (%)',()=>P.r2],['f_pen','Penalty (%) 0–100',()=>P.pen],['f_q1','Ratio 1',()=>P.q1],['f_q2','Ratio 2',()=>P.q2]];
+function fillSet(){$('setf').innerHTML=SF.map(([id,l])=>`<div><label for="${id}">${l}</label><input id="${id}"></div>`).join('');SF.forEach(([id,,v])=>$(id).value=v())}
+$('doSet').onclick=async()=>{
+  try{const v=id=>$(id).value.trim();
+    const args=[ethers.getAddress(v('f_a1')),ethers.getAddress(v('f_a2')),ethers.parseUnits(v('f_low'),P.d1),BigInt(Math.round(parseFloat(v('f_mat'))*86400)),+v('f_r1'),+v('f_r2'),+v('f_pen'),BigInt(v('f_q1')),BigInt(v('f_q2'))];
+    if(args[6]<0||args[6]>100)throw new Error('Penalty must be 0–100');
+    if(args[7]===0n)throw new Error('Ratio 1 cannot be 0');
+    if(await tx($('omsg'),'Save parameters',()=>C.set(...args)))await load();
+  }catch(e){say($('omsg'),errText(e),'err')}
+};
+document.querySelectorAll('[data-ap]').forEach(b=>b.onclick=async()=>{
+  const k=b.dataset.ap,T=k==='1'?T1:T2,d=k==='1'?P.d1:P.d2;
+  try{const a=ethers.parseUnits($('ra'+k).value.trim()||'0',d);if(await tx($('omsg'),'Approve rewards',()=>T.approve(CA,a)))await refreshPool()}
+  catch(e){say($('omsg'),errText(e),'err')}
+});
+$('doOwner').onclick=async()=>{try{const a=ethers.getAddress($('newOwner').value.trim());if(await tx($('omsg'),'Change owner',()=>C.changeOwner(a)))await load()}catch(e){say($('omsg'),errText(e),'err')}};
+
+function reset(){stakes=[];sb1=sb2=0n;pending=null;busy=false;
+  $('rows').innerHTML='';$('none').hidden=false;$('params').innerHTML='';$('pool').innerHTML='';
+  $('sendBody').innerHTML='Connect your wallet to send tokens.';['tot','cnt','e1','e2'].forEach(k=>$(k).textContent='—');
+  $('msg').textContent='';$('sendMsg').textContent='';$('ownerBand').hidden=true;}
+const pickEl=$('pick');
+pickEl.innerHTML=CONTRACTS.map((c,i)=>`<option value="${i}">${esc(c.name)} · ${esc(c.ca.slice(0,6)+'…'+c.ca.slice(-4))}</option>`).join('');
+function applyContract(i){cidx=i;CA=CONTRACTS[i].ca;document.documentElement.style.setProperty('--acc',CONTRACTS[i].acc);
+  $('caddr').textContent=CA.slice(0,6)+'…'+CA.slice(-4);pickEl.value=i;location.hash=String(i);}
+pickEl.onchange=async()=>{applyContract(+pickEl.value);reset();
+  if(signer){C=new ethers.Contract(CA,SABI,signer);try{await load()}catch(e){say($('msg'),errText(e),'err')}}};
+const _h=parseInt(location.hash.slice(1),10);
+applyContract(Number.isInteger(_h)&&_h>=0&&_h<CONTRACTS.length?_h:0);
+$('connect').onclick=connect;
+const pop=$('pop');
+$('popOk').onclick=()=>{pop.hidden=true};
+$('popShow').onclick=()=>{pop.hidden=false;$('popOk').focus()};
+pop.addEventListener('click',e=>{if(e.target===pop)pop.hidden=true});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')pop.hidden=true});
+if(window.ethereum){window.ethereum.on?.('accountsChanged',()=>connect());window.ethereum.on?.('chainChanged',()=>location.reload())}
+}
+</script>
+</body>
+</html>
